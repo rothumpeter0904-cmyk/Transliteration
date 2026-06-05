@@ -1,0 +1,777 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>INDSI - Multi-Language Street Sign Transliteration Tool</title>
+    <!-- Modern Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500&family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Tesseract OCR Library -->
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+    <!-- Main Stylesheet -->
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="app-container">
+        <!-- Sidebar Navigation -->
+        <aside class="sidebar">
+            <div class="sidebar-logo">
+                <div class="logo-icon">
+                    <i data-lucide="map-pin"></i>
+                </div>
+                <div class="logo-text">
+                    <span class="brand-title">INDSI</span>
+                    <span class="brand-subtitle">Transliteration Engine</span>
+                </div>
+            </div>
+            
+            <nav class="sidebar-nav">
+                <button class="nav-btn active" data-tab="scanner">
+                    <i data-lucide="scan-eye"></i>
+                    <span>Scanner & Live AR</span>
+                </button>
+                <button class="nav-btn" data-tab="batch">
+                    <i data-lucide="files"></i>
+                    <span>Batch Processing</span>
+                </button>
+                <button class="nav-btn" data-tab="history">
+                    <i data-lucide="history"></i>
+                    <span>Scan History</span>
+                </button>
+                <button class="nav-btn" data-tab="analytics">
+                    <i data-lucide="bar-chart-3"></i>
+                    <span>Analytics</span>
+                </button>
+                <button class="nav-btn" data-tab="settings">
+                    <i data-lucide="settings"></i>
+                    <span>Settings & API</span>
+                </button>
+            </nav>
+
+            <!-- User Auth Mockup -->
+            <div class="user-profile">
+                <div class="avatar">U</div>
+                <div class="user-info">
+                    <div class="user-name">Guest User</div>
+                    <div class="user-role">Offline / Free Tier</div>
+                </div>
+                <button class="auth-toggle-btn" title="Sign In" id="auth-btn">
+                    <i data-lucide="log-in"></i>
+                </button>
+            </div>
+        </aside>
+
+        <!-- Main Body -->
+        <main class="main-content">
+            <!-- App Bar / Top Navigation -->
+            <header class="app-header">
+                <div class="header-left">
+                    <h1 id="page-title">Scanner & Live AR</h1>
+                </div>
+                <div class="header-right">
+                    <!-- Quick System Controls -->
+                    <div class="quick-status">
+                        <span class="status-indicator online" id="status-network">
+                            <span class="dot"></span>
+                            <span class="label">Online</span>
+                        </span>
+                        <span class="status-indicator mode" id="status-engine">
+                            <i data-lucide="cpu"></i>
+                            <span class="label">Edge Model</span>
+                        </span>
+                    </div>
+
+                    <div class="header-divider"></div>
+
+                    <!-- Theme Toggle -->
+                    <button class="icon-btn" id="theme-toggle" title="Toggle Light/Dark Theme">
+                        <i data-lucide="sun"></i>
+                    </button>
+                </div>
+            </header>
+
+            <!-- Content Area -->
+            <div class="content-body">
+                
+                <!-- SCANNER & DASHBOARD TAB -->
+                <section class="tab-pane active" id="pane-scanner">
+                    <div class="scanner-grid">
+                        
+                        <!-- Left Panel: Input & Camera Capture -->
+                        <div class="panel glass-panel camera-panel">
+                            <div class="panel-header">
+                                <div class="title-with-icon">
+                                    <i data-lucide="camera" class="accent-color"></i>
+                                    <h2>Street Sign Capture</h2>
+                                </div>
+                                <div class="camera-controls-row">
+                                    <!-- Device Select -->
+                                    <select id="camera-select" class="custom-select" style="display:none;"></select>
+                                    <button class="btn btn-secondary btn-sm" id="btn-toggle-camera">
+                                        <i data-lucide="video"></i>
+                                        <span>Start Camera</span>
+                                    </button>
+                                </div>
+                            </div>
+                            
+                            <div class="camera-viewport-container">
+                                <!-- Upload Drag & Drop Overlay (Visible when camera not running) -->
+                                <div class="drop-zone" id="image-drop-zone">
+                                    <i data-lucide="upload-cloud" class="upload-icon"></i>
+                                    <p class="drop-title">Drag & Drop Street Sign Image</p>
+                                    <p class="drop-subtitle">Supports JPG, PNG, WebP up to 10MB</p>
+                                    <div class="drop-divider"><span>OR</span></div>
+                                    <label class="btn btn-primary" for="file-input">
+                                        <i data-lucide="file-image"></i>
+                                        <span>Browse Files</span>
+                                    </label>
+                                    <input type="file" id="file-input" accept="image/*" style="display: none;">
+                                </div>
+
+                                <!-- Camera Stream Element -->
+                                <video id="camera-stream" autoplay playsinline muted style="display:none;"></video>
+                                
+                                <!-- Processed Canvas (For displaying filters, AR overlays) -->
+                                <canvas id="processed-canvas"></canvas>
+
+                                <!-- Perspective corner nodes (For corner adjustments, overlaying on processed-canvas) -->
+                                <div id="perspective-ui-overlay" class="perspective-overlay" style="display:none;">
+                                    <div class="quad-handle" id="quad-tl" data-corner="tl"></div>
+                                    <div class="quad-handle" id="quad-tr" data-corner="tr"></div>
+                                    <div class="quad-handle" id="quad-bl" data-corner="bl"></div>
+                                    <div class="quad-handle" id="quad-br" data-corner="br"></div>
+                                    <div class="perspective-guideline-box">Drag corners to frame the street sign</div>
+                                </div>
+
+                                <!-- Live scanning line animation -->
+                                <div class="scanning-laser" id="scanning-laser" style="display:none;"></div>
+                            </div>
+
+                            <!-- Camera/Viewport Actions Toolbar -->
+                            <div class="viewport-toolbar">
+                                <button class="toolbar-btn" id="btn-capture" disabled title="Capture Frame">
+                                    <i data-lucide="aperture"></i>
+                                    <span>Capture</span>
+                                </button>
+                                <button class="toolbar-btn" id="btn-crop-toggle" disabled title="Perspective Warp / Deskew">
+                                    <i data-lucide="crop"></i>
+                                    <span>Perspective Deskew</span>
+                                </button>
+                                <button class="toolbar-btn" id="btn-reset-image" style="display:none;" title="Clear Image">
+                                    <i data-lucide="rotate-ccw"></i>
+                                    <span>Reset</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Right Panel: Image Enhancements & Results -->
+                        <div class="panel glass-panel result-panel">
+                            <!-- Image Enhancement Section -->
+                            <div class="collapsible-section open">
+                                <div class="section-title">
+                                    <i data-lucide="sliders"></i>
+                                    <h3>Sign Enhancement & Diagnostics</h3>
+                                </div>
+                                <div class="section-content">
+                                    <div class="sliders-grid">
+                                        <div class="slider-group">
+                                            <div class="slider-info">
+                                                <label for="slider-brightness">Low-Light Brightness</label>
+                                                <span id="val-brightness">0%</span>
+                                            </div>
+                                            <input type="range" id="slider-brightness" min="-50" max="100" value="0">
+                                        </div>
+                                        <div class="slider-group">
+                                            <div class="slider-info">
+                                                <label for="slider-contrast">Contrast Booster</label>
+                                                <span id="val-contrast">0%</span>
+                                            </div>
+                                            <input type="range" id="slider-contrast" min="-50" max="100" value="0">
+                                        </div>
+                                        <div class="slider-group">
+                                            <div class="slider-info">
+                                                <label for="slider-threshold">Auto-Binarization</label>
+                                                <span id="val-threshold">OFF</span>
+                                            </div>
+                                            <input type="range" id="slider-threshold" min="0" max="255" value="0">
+                                        </div>
+                                    </div>
+
+                                    <div class="diagnostics-indicators">
+                                        <div class="diag-badge" id="diag-blur">
+                                            <i data-lucide="zap"></i>
+                                            <span>Blur: Detecting...</span>
+                                        </div>
+                                        <div class="diag-badge" id="diag-lines">
+                                            <i data-lucide="rows"></i>
+                                            <span>Lines: Multi-line</span>
+                                        </div>
+                                        <div class="diag-badge" id="diag-rotation">
+                                            <i data-lucide="orbit"></i>
+                                            <span>Skew: 0°</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Results Section -->
+                            <div class="collapsible-section open">
+                                <div class="section-title">
+                                    <i data-lucide="languages"></i>
+                                    <h3>OCR & Transliteration Output</h3>
+                                    <span class="performance-metric" id="ocr-time-badge">-- ms</span>
+                                </div>
+                                <div class="section-content">
+                                    
+                                    <!-- Settings for Transliteration translation target -->
+                                    <div class="transliteration-settings-bar">
+                                        <div class="input-inline">
+                                            <label for="src-lang-select">Detect/Source Script</label>
+                                            <select id="src-lang-select" class="custom-select-sm">
+                                                <option value="auto">Auto-Detect Script</option>
+                                                <option value="hin">Devanagari (Hindi, Marathi)</option>
+                                                <option value="tam">Tamil</option>
+                                                <option value="tel">Telugu</option>
+                                                <option value="kan">Kannada</option>
+                                                <option value="mal">Malayalam</option>
+                                                <option value="ben">Bengali</option>
+                                                <option value="eng">Latin (English)</option>
+                                                <option value="ara">Arabic</option>
+                                                <option value="chi_sim">Chinese (Simplified)</option>
+                                                <option value="jpn">Japanese</option>
+                                                <option value="rus">Russian</option>
+                                            </select>
+                                        </div>
+                                        <div class="icon-swap">
+                                            <i data-lucide="arrow-right-left"></i>
+                                        </div>
+                                        <div class="input-inline">
+                                            <label for="target-lang-select">Target Script</label>
+                                            <select id="target-lang-select" class="custom-select-sm">
+                                                <option value="eng_phonetic">English Phonetic (Default)</option>
+                                                <option value="hin">Hindi (Devanagari)</option>
+                                                <option value="tam">Tamil</option>
+                                                <option value="tel">Telugu</option>
+                                                <option value="kan">Kannada</option>
+                                                <option value="mal">Malayalam</option>
+                                                <option value="ben">Bengali</option>
+                                            </select>
+                                        </div>
+                                    </div>
+
+                                    <!-- Output Side-by-Side Boxes -->
+                                    <div class="side-by-side-display">
+                                        <div class="text-box-container">
+                                            <div class="text-box-header">
+                                                <span>Detected Text (Original Script)</span>
+                                                <span class="confidence-indicator" id="confidence-val">--% Conf.</span>
+                                            </div>
+                                            <div class="text-box" id="detected-text-box" placeholder="Awaiting image scanning..." contenteditable="false"></div>
+                                        </div>
+                                        <div class="text-box-container">
+                                            <div class="text-box-header">
+                                                <span>Transliterated Text</span>
+                                                <div class="header-actions">
+                                                    <button class="tts-btn" id="btn-tts-speak" title="Speak Pronunciation">
+                                                        <i data-lucide="volume-2"></i>
+                                                    </button>
+                                                </div>
+                                            </div>
+                                            <div class="text-box transliterated" id="transliterated-text-box" placeholder="Transliteration appears here..."></div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Geolocation and Map Correction -->
+                                    <div class="geo-assistance-panel">
+                                        <div class="geo-header">
+                                            <div class="geo-title">
+                                                <i data-lucide="navigation"></i>
+                                                <span>GPS Location Assistance</span>
+                                            </div>
+                                            <button class="btn btn-secondary btn-xs" id="btn-gps-trigger">
+                                                <i data-lucide="locate-fixed"></i>
+                                                <span>Fetch Location</span>
+                                            </button>
+                                        </div>
+                                        <div class="geo-details">
+                                            <div class="geo-coords">
+                                                <span>Lat/Lng:</span> <strong id="geo-coordinates">Not Enabled</strong>
+                                            </div>
+                                            <div class="geo-corrected-location">
+                                                <span>Validated Place:</span> <strong id="geo-place-match" class="accent-color">None</strong>
+                                            </div>
+                                        </div>
+                                        <div class="geo-actions">
+                                            <button class="btn btn-primary btn-sm w-full" id="btn-open-maps" disabled>
+                                                <i data-lucide="map"></i>
+                                                <span>Navigate in Google Maps</span>
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <!-- Actions Panel -->
+                                    <div class="action-footer">
+                                        <button class="btn btn-secondary" id="btn-edit-feedback">
+                                            <i data-lucide="edit-3"></i>
+                                            <span>Correct OCR / Add Rule</span>
+                                        </button>
+                                        <button class="btn btn-primary" id="btn-save-scan">
+                                            <i data-lucide="save"></i>
+                                            <span>Save to History</span>
+                                        </button>
+                                    </div>
+
+                                </div>
+                            </div>
+                        </div>
+
+                    </div>
+                </section>
+
+
+                <!-- BATCH PROCESSING TAB -->
+                <section class="tab-pane" id="pane-batch">
+                    <div class="panel glass-panel">
+                        <div class="panel-header">
+                            <div class="title-with-icon">
+                                <i data-lucide="files" class="accent-color"></i>
+                                <h2>Batch Image Processor</h2>
+                            </div>
+                            <span class="tag tag-info">Process up to 10 files in parallel</span>
+                        </div>
+                        
+                        <div class="batch-upload-area" id="batch-drop-zone">
+                            <i data-lucide="file-up" class="batch-icon"></i>
+                            <h3>Upload Multiple Signs</h3>
+                            <p>Drag files here or click to select from storage</p>
+                            <label class="btn btn-secondary btn-sm" for="batch-file-input">
+                                <span>Choose Files</span>
+                            </label>
+                            <input type="file" id="batch-file-input" multiple accept="image/*" style="display: none;">
+                        </div>
+
+                        <!-- Batch Queue List -->
+                        <div class="batch-queue-container" style="display: none;" id="batch-queue-section">
+                            <div class="batch-queue-header">
+                                <span id="batch-count-label">0 Files Queued</span>
+                                <div class="batch-actions-bar">
+                                    <button class="btn btn-danger btn-sm" id="btn-clear-batch">Clear Queue</button>
+                                    <button class="btn btn-primary btn-sm" id="btn-start-batch">
+                                        <i data-lucide="play"></i>
+                                        <span>Start Processing</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <table class="batch-table">
+                                <thead>
+                                    <tr>
+                                        <th>File Details</th>
+                                        <th>Target Language</th>
+                                        <th>OCR Confidence</th>
+                                        <th>Status</th>
+                                        <th>Transliterated Result</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="batch-queue-body">
+                                    <!-- Dynamic rows -->
+                                </tbody>
+                            </table>
+
+                            <div class="batch-results-actions" id="batch-export-section" style="display: none;">
+                                <span>Batch complete! Export all results:</span>
+                                <div class="export-button-group">
+                                    <button class="btn btn-secondary btn-sm btn-icon-only" id="btn-batch-csv" title="Export to CSV">
+                                        <i data-lucide="file-spreadsheet"></i> <span>CSV</span>
+                                    </button>
+                                    <button class="btn btn-secondary btn-sm btn-icon-only" id="btn-batch-excel" title="Export to Excel">
+                                        <i data-lucide="table"></i> <span>Excel</span>
+                                    </button>
+                                    <button class="btn btn-secondary btn-sm btn-icon-only" id="btn-batch-pdf" title="Export to PDF">
+                                        <i data-lucide="file-text"></i> <span>PDF Report</span>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+
+                <!-- HISTORY & SEARCH TAB -->
+                <section class="tab-pane" id="pane-history">
+                    <div class="panel glass-panel">
+                        <div class="panel-header search-history-header">
+                            <div class="title-with-icon">
+                                <i data-lucide="history" class="accent-color"></i>
+                                <h2>Scanned Signs Database</h2>
+                            </div>
+                            
+                            <div class="filter-controls">
+                                <div class="search-input-wrapper">
+                                    <i data-lucide="search" class="search-icon"></i>
+                                    <input type="text" id="search-history" placeholder="Search by text, location, language...">
+                                </div>
+                                <select id="filter-lang" class="custom-select-sm">
+                                    <option value="all">All Scripts</option>
+                                    <option value="hin">Devanagari</option>
+                                    <option value="tam">Tamil</option>
+                                    <option value="tel">Telugu</option>
+                                    <option value="kan">Kannada</option>
+                                    <option value="mal">Malayalam</option>
+                                    <option value="ben">Bengali</option>
+                                </select>
+                                <button class="btn btn-secondary btn-sm" id="btn-export-all-history">
+                                    <i data-lucide="download"></i>
+                                    <span>Export All</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Scan Table -->
+                        <div class="history-table-container">
+                            <table class="history-table">
+                                <thead>
+                                    <tr>
+                                        <th>Date & Time</th>
+                                        <th>Location Coordinates</th>
+                                        <th>Detected Script</th>
+                                        <th>Original Text</th>
+                                        <th>Transliterated (Target)</th>
+                                        <th>Confidence</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="history-table-body">
+                                    <!-- Dynamic rows -->
+                                    <tr class="empty-state-row">
+                                        <td colspan="7">
+                                            <div class="empty-state">
+                                                <i data-lucide="database-backup"></i>
+                                                <p>No historical scans found. Go to the Scanner tab to scan your first street sign!</p>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+
+                <!-- ANALYTICS TAB -->
+                <section class="tab-pane" id="pane-analytics">
+                    <!-- Dashboard Statistics Overview -->
+                    <div class="analytics-metrics-grid">
+                        <div class="metric-card glass-panel">
+                            <div class="metric-icon purple-glow"><i data-lucide="scan-line"></i></div>
+                            <div class="metric-details">
+                                <span class="metric-title">Total Signs Scanned</span>
+                                <h3 id="stat-total-scans">0</h3>
+                            </div>
+                        </div>
+                        <div class="metric-card glass-panel">
+                            <div class="metric-icon cyan-glow"><i data-lucide="gauge"></i></div>
+                            <div class="metric-details">
+                                <span class="metric-title">Average Confidence</span>
+                                <h3 id="stat-avg-confidence">0%</h3>
+                            </div>
+                        </div>
+                        <div class="metric-card glass-panel">
+                            <div class="metric-icon yellow-glow"><i data-lucide="timer"></i></div>
+                            <div class="metric-details">
+                                <span class="metric-title">Avg Processing Speed</span>
+                                <h3 id="stat-avg-speed">-- ms</h3>
+                            </div>
+                        </div>
+                        <div class="metric-card glass-panel">
+                            <div class="metric-icon red-glow"><i data-lucide="languages"></i></div>
+                            <div class="metric-details">
+                                <span class="metric-title">Primary Script</span>
+                                <h3 id="stat-top-language">None</h3>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="analytics-charts-grid">
+                        <!-- Chart 1: Script Distribution -->
+                        <div class="panel glass-panel chart-panel">
+                            <div class="panel-header">
+                                <h3>Script Distribution</h3>
+                            </div>
+                            <div class="chart-container" id="chart-lang-dist">
+                                <!-- Rendered dynamically with SVG -->
+                                <svg id="svg-lang-dist" viewBox="0 0 200 200" width="100%" height="100%"></svg>
+                                <div class="chart-legend" id="legend-lang-dist"></div>
+                            </div>
+                        </div>
+
+                        <!-- Chart 2: Processing Efficiency & Confidence -->
+                        <div class="panel glass-panel chart-panel">
+                            <div class="panel-header">
+                                <h3>Processing Time & Confidence Trends</h3>
+                            </div>
+                            <div class="chart-container" id="chart-performance-trends">
+                                <!-- Rendered dynamically with SVG -->
+                                <svg id="svg-perf-trends" viewBox="0 0 500 200" width="100%" height="100%"></svg>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+
+                <!-- SETTINGS & DEV TAB -->
+                <section class="tab-pane" id="pane-settings">
+                    <div class="settings-grid">
+                        
+                        <!-- Left Panel: Engine & Dictionary Configuration -->
+                        <div class="panel glass-panel">
+                            <div class="panel-header">
+                                <h2>Transliteration & Local Dictionary Config</h2>
+                            </div>
+                            
+                            <div class="settings-form">
+                                <!-- Cloud vs Edge Settings -->
+                                <div class="settings-group">
+                                    <div class="settings-option-desc">
+                                        <h4>Processing Architecture</h4>
+                                        <p>Run Tesseract engine locally (Edge) or send to INDSI APIs (Simulated Cloud) for higher-resolution results.</p>
+                                    </div>
+                                    <div class="settings-option-control">
+                                        <div class="toggle-switch">
+                                            <input type="checkbox" id="settings-processing-mode">
+                                            <label for="settings-processing-mode"></label>
+                                        </div>
+                                        <span id="processing-mode-status">Edge Device Processing</span>
+                                    </div>
+                                </div>
+
+                                <div class="settings-divider"></div>
+
+                                <!-- Offline Mode Toggle -->
+                                <div class="settings-group">
+                                    <div class="settings-option-desc">
+                                        <h4>Force Offline Mode</h4>
+                                        <p>Use local mapping dictionaries and heuristic character rules. Suppress external CDN connections completely.</p>
+                                    </div>
+                                    <div class="settings-option-control">
+                                        <div class="toggle-switch">
+                                            <input type="checkbox" id="settings-offline-mode">
+                                            <label for="settings-offline-mode"></label>
+                                        </div>
+                                        <span id="offline-mode-status">Online (Enabled Tesseract CDN)</span>
+                                    </div>
+                                </div>
+
+                                <div class="settings-divider"></div>
+
+                                <!-- Tourist Mode Toggle -->
+                                <div class="settings-group">
+                                    <div class="settings-option-desc">
+                                        <h4>Tourist Assistance Mode</h4>
+                                        <p>Simplify transliterations and prioritize easy-to-read phonetics to Latin scripts with voice assistance activated by default.</p>
+                                    </div>
+                                    <div class="settings-option-control">
+                                        <div class="toggle-switch">
+                                            <input type="checkbox" id="settings-tourist-mode">
+                                            <label for="settings-tourist-mode"></label>
+                                        </div>
+                                        <span id="tourist-mode-status">Off</span>
+                                    </div>
+                                </div>
+
+                                <div class="settings-divider"></div>
+
+                                <!-- Custom Rules Editor -->
+                                <div class="settings-section">
+                                    <h3>Custom Transliteration Substitution Rules</h3>
+                                    <p class="section-desc">Override specific character mappings manually. Useful to correct regional phonetic subtleties.</p>
+                                    
+                                    <table class="rules-table">
+                                        <thead>
+                                            <tr>
+                                                <th>Original Script Char/Word</th>
+                                                <th>Target Transliteration</th>
+                                                <th>Script Group</th>
+                                                <th>Action</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="custom-rules-body">
+                                            <!-- Dynamic Rules -->
+                                        </tbody>
+                                    </table>
+                                    
+                                    <div class="rule-builder-row">
+                                        <input type="text" id="rule-source" placeholder="e.g. சென்னை" class="custom-input-sm">
+                                        <i data-lucide="arrow-right"></i>
+                                        <input type="text" id="rule-target" placeholder="e.g. Chennai" class="custom-input-sm">
+                                        <select id="rule-script" class="custom-select-sm">
+                                            <option value="tam">Tamil</option>
+                                            <option value="hin">Hindi (Devanagari)</option>
+                                            <option value="tel">Telugu</option>
+                                            <option value="kan">Kannada</option>
+                                            <option value="mal">Malayalam</option>
+                                            <option value="ben">Bengali</option>
+                                        </select>
+                                        <button class="btn btn-secondary btn-sm" id="btn-add-rule">Add Rule</button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Right Panel: Developer API & Account Integration -->
+                        <div class="panel glass-panel">
+                            <div class="panel-header">
+                                <h2>Developer Integration & Accounts</h2>
+                            </div>
+
+                            <!-- API Integration -->
+                            <div class="developer-panel">
+                                <h3>API Access Token</h3>
+                                <p class="section-desc">Generate secure credentials to integrate INDSI transliteration services directly into smart city displays or logistics trackers.</p>
+                                
+                                <div class="api-key-container">
+                                    <input type="text" class="api-key-input" id="dev-api-key" readonly value="is_live_prod_8f3d6199a0cb9b11e2f3a6">
+                                    <button class="btn btn-secondary btn-sm btn-icon-only" id="btn-regenerate-key" title="Regenerate Key">
+                                        <i data-lucide="refresh-cw"></i>
+                                    </button>
+                                </div>
+
+                                <div class="api-docs">
+                                    <div class="docs-header">
+                                        <span>REST API Integration Example</span>
+                                        <span class="tag tag-primary">POST</span>
+                                    </div>
+                                    
+                                    <div class="code-editor-header">
+                                        <button class="code-tab active" data-lang="curl">cURL</button>
+                                        <button class="code-tab" data-lang="js">Javascript</button>
+                                    </div>
+                                    <pre class="code-block-wrapper"><code id="code-snippet-display">curl -X POST "https://api.indsi.org/v1/transliterate" \
+  -H "Authorization: Bearer is_live_prod_..." \
+  -H "Content-Type: application/json" \
+  -d '{
+    "image": "data:image/jpeg;base64,...",
+    "target_script": "eng_phonetic",
+    "use_gps": true,
+    "enhance_image": true
+  }'</code></pre>
+                                </div>
+                            </div>
+
+                            <div class="settings-divider"></div>
+
+                            <!-- Place Database Customizer -->
+                            <div class="developer-panel">
+                                <h3>Local Place Name Dictionary</h3>
+                                <p class="section-desc">Add known local cities, landmarks, or streets. Our GPS engine uses this list to autocorrect OCR typos near the matching coordinates.</p>
+                                
+                                <div class="place-dictionary-builder">
+                                    <div class="inputs-grid-3">
+                                        <input type="text" id="dict-place-name" placeholder="Place Name (e.g. Bengaluru)" class="custom-input-sm">
+                                        <input type="text" id="dict-lat" placeholder="Latitude (e.g. 12.97)" class="custom-input-sm">
+                                        <input type="text" id="dict-lng" placeholder="Longitude (e.g. 77.59)" class="custom-input-sm">
+                                    </div>
+                                    <button class="btn btn-primary btn-sm w-full mt-2" id="btn-add-dict-place">
+                                        <i data-lucide="plus-circle"></i> <span>Add Place Coordinates</span>
+                                    </button>
+                                </div>
+
+                                <div class="dict-places-list" id="dict-places-list-container">
+                                    <!-- Rendered dynamically -->
+                                </div>
+                            </div>
+                        </div>
+
+                    </div>
+                </section>
+
+            </div>
+        </main>
+    </div>
+
+    <!-- Modals -->
+
+    <!-- Edit/Correct Modal -->
+    <div class="modal" id="modal-edit-text">
+        <div class="modal-content glass-panel">
+            <div class="modal-header">
+                <h3>Submit Sign Correction & Feedback</h3>
+                <button class="modal-close" id="btn-close-edit-modal">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p class="modal-desc">Correct the detected text output. Your edits will help train local autocorrect dictionaries and rules.</p>
+                
+                <div class="form-group">
+                    <label for="modal-input-detected">Detected OCR Output (Original Script)</label>
+                    <textarea id="modal-input-detected" rows="3" class="custom-textarea"></textarea>
+                </div>
+
+                <div class="form-group">
+                    <label for="modal-input-transliterated">Phonetic Transliteration (Result)</label>
+                    <textarea id="modal-input-transliterated" rows="3" class="custom-textarea"></textarea>
+                </div>
+
+                <div class="form-group row-group">
+                    <div>
+                        <label for="modal-input-correction-type">Reason for Edit</label>
+                        <select id="modal-input-correction-type" class="custom-select">
+                            <option value="ocr_error">OCR Character Misread</option>
+                            <option value="phonetic_error">Incorrect Transliteration Phonetics</option>
+                            <option value="mixed_lang">Mixed Language Handling Error</option>
+                            <option value="place_correction">Street/Location Spelling Error</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="modal-add-to-local-rules" class="checkbox-label">
+                            <input type="checkbox" id="modal-add-to-local-rules" checked>
+                            <span>Add to Custom Rules list</span>
+                        </label>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" id="btn-cancel-edit">Cancel</button>
+                <button class="btn btn-primary" id="btn-submit-correction">Apply Correction</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- User Auth Modal -->
+    <div class="modal" id="modal-auth">
+        <div class="modal-content glass-panel auth-modal-content">
+            <div class="modal-header">
+                <h3>Sign In to INDSI Cloud Services</h3>
+                <button class="modal-close" id="btn-close-auth-modal">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="auth-tabs">
+                    <button class="auth-tab-btn active" data-auth-mode="login">Sign In</button>
+                    <button class="auth-tab-btn" data-auth-mode="signup">Sign Up</button>
+                </div>
+
+                <form id="auth-form" class="auth-form-container">
+                    <div class="form-group">
+                        <label for="auth-email">Email Address</label>
+                        <input type="email" id="auth-email" required placeholder="name@domain.com" class="custom-input">
+                    </div>
+                    <div class="form-group">
+                        <label for="auth-password">Password</label>
+                        <input type="password" id="auth-password" required placeholder="••••••••" class="custom-input">
+                    </div>
+                    
+                    <button type="submit" class="btn btn-primary w-full mt-4" id="btn-auth-submit">
+                        <span>Sign In</span>
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Logic Bootstrapper -->
+    <script type="module" src="app.js"></script>
+</body>
+</html>
